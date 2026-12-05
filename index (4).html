@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="hr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Soundboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#1b1b3a;--sun:#ffd23f;--paper:#fff;--ok:#12b886;--warn:#ff7a2f;--r:18px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--sun);color:var(--ink);font:400 18px/1.35 "Lilita One",system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+[hidden]{display:none!important}
+.screen{min-height:100%;display:flex;flex-direction:column;gap:20px;padding:24px 20px;max-width:480px;margin:0 auto}
+.stack{display:flex;flex-direction:column;gap:20px;flex:1;justify-content:center;text-align:center}
+h1{font-size:2.3rem;line-height:1.05;margin:0;font-weight:400}
+.note{margin:0;min-height:1.4em}
+.btn{font:inherit;color:var(--ink);background:var(--c,var(--paper));border:3px solid var(--ink);border-radius:var(--r);box-shadow:0 6px 0 var(--ink);padding:16px;cursor:pointer;transition:transform .08s,box-shadow .08s}
+.btn:active{transform:translateY(5px);box-shadow:0 1px 0 var(--ink)}
+.btn:disabled{opacity:.6}
+.role{display:grid;gap:22px;flex:1;align-content:center}
+.role .btn{font-size:2rem;padding:34px 16px;display:flex;flex-direction:column;align-items:center;gap:2px}
+.role .big{font-size:3rem}
+.role small{font-size:1rem;opacity:.8}
+.code{display:flex;gap:10px;justify-content:center}
+.code b{width:64px;height:84px;display:grid;place-items:center;background:var(--paper);border:3px solid var(--ink);border-radius:14px;font-size:3rem;font-weight:400;box-shadow:0 5px 0 var(--ink)}
+.pill{display:inline-flex;align-items:center;gap:8px;align-self:center;margin:0;padding:6px 16px;background:var(--paper);border:3px solid var(--ink);border-radius:99px}
+.pill i{width:12px;height:12px;border-radius:50%;background:var(--warn)}
+.pill.ok i{background:var(--ok)}
+.vol{display:block}
+.vol b{float:right;font-weight:400}
+input[type=range]{width:100%;height:36px;margin:4px 0 0;accent-color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.snd{aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px;font-size:.95rem;line-height:1.1}
+.snd span{font-size:2rem}
+.snd.on{outline:4px solid var(--ink);outline-offset:3px}
+#code{font:inherit;font-size:3rem;text-align:center;letter-spacing:.3em;padding:12px 0 12px .3em;width:100%;border:3px solid var(--ink);border-radius:var(--r);background:var(--paper);color:var(--ink);box-shadow:0 5px 0 var(--ink)}
+#nowE{font-size:6rem;line-height:1}
+#nowT{font-size:1.8rem}
+</style>
+</head>
+<body>
+
+<main id="role" class="screen">
+  <h1>Zvučnik ili kontroler?</h1>
+  <div class="role">
+    <button class="btn" id="pickSpk" style="--c:#8fb4ff"><span class="big">🔊</span>Zvučnik<small>Ovaj mobitel svira zvukove</small></button>
+    <button class="btn" id="pickCtrl" style="--c:#ff8fb1"><span class="big">🎛️</span>Kontroler<small>Ovaj mobitel bira što će svirati</small></button>
+  </div>
+  <p id="cfg" class="note" hidden>Prvo upiši SUPABASE_URL i SUPABASE_KEY na vrhu skripte u index.html.</p>
+</main>
+
+<main id="ctrl" class="screen" hidden>
+  <h1>Upiši ovaj kod na zvučniku</h1>
+  <div id="ctrlCode" class="code"></div>
+  <p id="status" class="pill"><i></i><span id="statusTxt">Čekam zvučnik…</span></p>
+  <label class="vol">Glasnoća zvučnika <b id="volTxt">80%</b>
+    <input id="vol" type="range" min="0" max="1" step="0.01" value="0.8">
+  </label>
+  <div id="grid" class="grid"></div>
+  <button id="stop" class="btn">Stop</button>
+</main>
+
+<main id="spk" class="screen" hidden>
+  <section id="joinBox" class="stack">
+    <h1>Upiši kod s kontrolera</h1>
+    <input id="code" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="0000" aria-label="Četveroznamenkasti kod">
+    <button id="join" class="btn" style="--c:#6fe3b5">Spoji</button>
+    <p id="err" class="note" role="alert"></p>
+  </section>
+  <section id="live" class="stack" hidden>
+    <p class="pill ok"><i></i>Spojeno</p>
+    <div id="nowE">🔈</div>
+    <div id="nowT">Čekam kontroler…</div>
+    <p class="note">Glasnoća <span id="spkVol">80%</span>. Ostavi ekran upaljen.</p>
+    <button id="leave" class="btn">Odspoji</button>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// ====== POSTAVKE: zalijepi iz Supabase > Project Settings > API ======
+const SUPABASE_URL = 'https://TVOJ-PROJEKT.supabase.co';
+const SUPABASE_KEY = 'TVOJ-PUBLISHABLE-KEY';
+// =====================================================================
+
+const COLORS = ['#ff8fb1', '#8fb4ff', '#6fe3b5', '#ffa45c', '#b79cff'];
+const SOUNDS = [
+  ['01_drumroll', 'Drumroll', '🥁'],
+  ['02_mario_start', 'Mario start', '🍄'],
+  ['03_why_r_u_running', 'Why r u running?', '🏃'],
+  ['04_wet_fart', 'Wet fart', '💨'],
+  ['05_easy', 'Easy', '😎'],
+  ['06_burp', 'Burp', '🤢'],
+  ['08_nice', 'Nice', '👌'],
+  ['09_lol', 'LOL', '😂'],
+  ['10_hehe_boi', 'Hehe boi', '😏']
+].map(([f, n, e], i) => ({ file: `sounds/${f}.mp3`, n, e, c: COLORS[i % COLORS.length] }));
+
+const $ = s => document.querySelector(s);
+const show = id => document.querySelectorAll('.screen').forEach(e => e.hidden = e.id !== id);
+const configured = !SUPABASE_URL.includes('TVOJ') && !SUPABASE_KEY.includes('TVOJ');
+
+let sb, ch;
+function connect(code, onMsg, onReady) {
+  sb = sb || supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { realtime: { params: { eventsPerSecond: 20 } } });
+  ch = sb.channel('zvucnik-' + code, { config: { broadcast: { self: false } } });
+  ch.on('broadcast', { event: 'msg' }, ({ payload }) => onMsg(payload));
+  ch.subscribe(s => { if (s === 'SUBSCRIBED') onReady(); });
+}
+const send = p => ch && ch.send({ type: 'broadcast', event: 'msg', payload: p });
+
+function pick(next) {
+  if (!configured) { $('#cfg').hidden = false; return; }
+  show(next);
+  next === 'ctrl' ? startCtrl() : $('#code').focus();
+}
+$('#pickSpk').onclick = () => pick('spk');
+$('#pickCtrl').onclick = () => pick('ctrl');
+
+/* ---------- KONTROLER ---------- */
+let vol = 0.8, vt = 0;
+
+function startCtrl() {
+  const code = String(Math.floor(Math.random() * 10000)).padStart(4, '0');
+  $('#ctrlCode').innerHTML = [...code].map(d => `<b>${d}</b>`).join('');
+  connect(code, p => {
+    if (p.t === 'join') {
+      $('#status').classList.add('ok');
+      $('#statusTxt').textContent = 'Zvučnik spojen';
+      send({ t: 'welcome', v: vol });
+    }
+    if (p.t === 'state') mark(p.i);
+  }, () => {});
+}
+
+function mark(i) {
+  document.querySelectorAll('.snd').forEach((b, k) => b.classList.toggle('on', k === i));
+}
+
+SOUNDS.forEach((s, i) => {
+  const b = document.createElement('button');
+  b.className = 'btn snd';
+  b.style.setProperty('--c', s.c);
+  b.innerHTML = `<span>${s.e}</span>${s.n}`;
+  b.onclick = () => { navigator.vibrate && navigator.vibrate(15); send({ t: 'play', i }); mark(i); };
+  $('#grid').append(b);
+});
+
+$('#stop').onclick = () => { send({ t: 'stop' }); mark(-1); };
+
+$('#vol').oninput = e => {
+  vol = +e.target.value;
+  $('#volTxt').textContent = Math.round(vol * 100) + '%';
+  if (!vt) vt = setTimeout(() => { vt = 0; send({ t: 'vol', v: vol }); }, 100);
+};
+
+/* ---------- ZVUČNIK ---------- */
+let ctx, gain, cur, wake;
+const bufs = [];
+
+const fail = m => $('#err').textContent = m;
+const now = i => {
+  $('#nowE').textContent = i < 0 ? '🔈' : SOUNDS[i].e;
+  $('#nowT').textContent = i < 0 ? 'Čekam kontroler…' : SOUNDS[i].n;
+};
+const setVol = v => { gain.gain.value = v; $('#spkVol').textContent = Math.round(v * 100) + '%'; };
+
+function reset(msg) {
+  if (ctx) ctx.close();
+  ctx = null;
+  $('#join').disabled = false;
+  $('#join').textContent = 'Spoji';
+  fail(msg);
+}
+
+async function join() {
+  const code = $('#code').value.trim();
+  if (!/^\d{4}$/.test(code)) return fail('Upiši sve 4 znamenke koda.');
+  fail('');
+  $('#join').disabled = true;
+  $('#join').textContent = 'Spajam…';
+
+  // Audio se mora otključati unutar dodira na gumb
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  ctx.resume();
+  gain = ctx.createGain();
+  gain.connect(ctx.destination);
+  const u = ctx.createBufferSource();
+  u.buffer = ctx.createBuffer(1, 1, 22050);
+  u.connect(ctx.destination);
+  u.start();
+
+  await Promise.all(SOUNDS.map(async (s, i) => {
+    try {
+      const r = await fetch(s.file);
+      bufs[i] = await ctx.decodeAudioData(await r.arrayBuffer());
+    } catch (e) { console.warn('Ne mogu učitati', s.file, e); }
+  }));
+
+  let ok = false;
+  const t = setTimeout(() => {
+    if (ok) return;
+    if (ch) sb.removeChannel(ch);
+    reset('Nema kontrolera s tim kodom. Provjeri kod na drugom mobitelu.');
+  }, 6000);
+
+  connect(code, p => {
+    if (p.t === 'welcome') {
+      ok = true; clearTimeout(t);
+      setVol(p.v);
+      $('#joinBox').hidden = true;
+      $('#live').hidden = false;
+      if (navigator.wakeLock) navigator.wakeLock.request('screen').then(w => wake = w).catch(() => {});
+    }
+    if (p.t === 'play') play(p.i);
+    if (p.t === 'stop') stop();
+    if (p.t === 'vol') setVol(p.v);
+  }, () => send({ t: 'join' }));
+}
+
+function play(i) {
+  stop(true);
+  if (!bufs[i]) return;
+  if (ctx.state !== 'running') ctx.resume();
+  const s = ctx.createBufferSource();
+  s.buffer = bufs[i];
+  s.connect(gain);
+  s.onended = () => { if (cur === s) { cur = null; now(-1); send({ t: 'state', i: -1 }); } };
+  cur = s;
+  s.start();
+  now(i);
+  send({ t: 'state', i });
+}
+
+function stop(silent) {
+  if (cur) { const s = cur; cur = null; s.onended = null; try { s.stop(); } catch (e) {} }
+  if (!silent) { now(-1); send({ t: 'state', i: -1 }); }
+}
+
+$('#join').onclick = join;
+$('#code').oninput = e => e.target.value = e.target.value.replace(/\D/g, '');
+$('#code').onkeydown = e => { if (e.key === 'Enter') join(); };
+$('#leave').onclick = () => location.reload();
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || $('#live').hidden) return;
+  if (ctx && ctx.state !== 'running') ctx.resume();
+  if (navigator.wakeLock) navigator.wakeLock.request('screen').then(w => wake = w).catch(() => {});
+});
+</script>
+</body>
+</html>
